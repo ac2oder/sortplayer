@@ -100,7 +100,10 @@
     <label>Сек: <input type="number" id="dur" value="60" min="5" max="300"></label>
     <input type="file" id="dir" webkitdirectory multiple accept="audio/*">
   </div>
-  <button id="copy" class="purple">📋 В буфер (0)</button>
+  <div class="group">
+    <button id="copy" class="purple">📋 В буфер (0)</button>
+    <button id="clear-mem" title="Сбросить все сохранённые оценки">🗑</button>
+  </div>
 </div>
 <div class="panel">
   <div class="player-main">
@@ -138,7 +141,18 @@ const updL = () => { $('copy').textContent = `📋 В буфер (${tr.filter(t 
 const normName = name => name
   .replace(/\.[^/.]+$/, '')
   .replace(/^(?:\d+\s*[-._)]\s*|\d+\s+)/, '')
-  .toLowerCase().replace(/\s+/g, ' ').trim();
+  .toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+
+const STORE_KEY = 'sp_marks';
+const getMem = () => { try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { return {}; } };
+function saveTrackMem(t) {
+  try {
+    const db = getMem();
+    if (!t.l && !t.s && !t.seen) delete db[t.fullPath];
+    else db[t.fullPath] = { l: t.l, s: t.s, seen: t.seen };
+    localStorage.setItem(STORE_KEY, JSON.stringify(db));
+  } catch (e) {}
+}
 
 async function findCover(f) {
   const img = $('cover-img'), ph = $('cover-ph');
@@ -162,11 +176,13 @@ $('dir').onchange = async e => {
     .filter(f => f.type.startsWith('audio/') || /\.(mp3|flac|wav|ogg|m4a)$/i.test(f.name))
     .sort((x, y) => (x.webkitRelativePath || x.name).localeCompare(y.webkitRelativePath || y.name, undefined, { numeric: true, sensitivity: 'base' }));
 
+  const mem = getMem();
   tr = fs.map(f => {
     const parts = (f.webkitRelativePath || '').split('/');
     const alb = parts.length > 2 ? parts.slice(1, -1).join(' / ') : (parts.length === 2 ? parts[0] : 'Альбом');
     const fullPath = parts.length > 1 ? parts.slice(1).join(' / ') : f.name;
-      return { f, alb, fullPath, key: normName(f.name), d: null, l: false, s: false, seen: false };
+    const saved = mem[fullPath] || {};
+    return { f, alb, fullPath, key: normName(f.name), d: null, l: !!saved.l, s: !!saved.s, seen: !!saved.seen };
   });
 
   openAlbs.clear();
@@ -196,6 +212,7 @@ function like(i) {
   if (!tr[i]) return;
   tr[i].l = !tr[i].l;
   if (tr[i].l) { tr[i].s = false; tr[i].seen = true; }
+  saveTrackMem(tr[i]);
   updL(); render();
 }
 
@@ -209,6 +226,7 @@ function rateTrack(i, type) {
     tr[i].s = true;
     tr[i].l = false;
   }
+  saveTrackMem(tr[i]);
   updL();
 
   if (i === idx) {
@@ -310,6 +328,7 @@ function load(i) {
   const prevAlb = tr[idx] ? tr[idx].alb : null;
   idx = i;
   tr[idx].seen = true;
+  saveTrackMem(tr[idx]);
   const currAlb = tr[idx].alb;
 
   if (prevAlb && prevAlb !== currAlb) openAlbs.delete(prevAlb);
@@ -361,7 +380,12 @@ document.onkeydown = e => {
   else if (e.key === '+' || e.key === '=') p30();
   else if (e.code === 'Enter') { e.preventDefault(); like(idx); }
 };
-
+$('clear-mem').onclick = () => {
+  if (!confirm('Сбросить все сохранённые отметки (лайки и пропуски)?')) return;
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  tr.forEach(t => { t.l = false; t.s = false; t.seen = false; });
+  updL(); render();
+};
 </script>
 </body>
 </html>

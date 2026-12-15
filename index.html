@@ -27,6 +27,7 @@
     padding: 6px 10px; min-height: 36px;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
+
   .progress-box { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
   progress { flex-grow: 1; height: 9px; cursor: pointer; }
   #time-display, .t-dur, .t-br, .t-num { font-variant-numeric: tabular-nums; }
@@ -42,7 +43,6 @@
 
   ul { list-style: none; padding: 0; margin: 0; flex-grow: 1; overflow-y: auto; background: #252526; border-radius: 8px; }
   
-  /* Сворачиваемый заголовок альбома */
   li.album-hdr {
     background: #1a1a1c; color: #ffb74d; font-weight: 700; font-size: .88em;
     padding: 8px 14px; border-bottom: 1px solid #38383a; border-top: 1px solid #38383a;
@@ -57,16 +57,35 @@
   li.track-row { padding: 6px 12px; border-bottom: 1px solid #333; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   li.track-row:hover { background: #2a2a2c; }
   li.track-row.active { background: #007acc22; }
-  .t-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex-grow: 1; }
+  .t-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex-grow: 1; }
   .t-cb { width: 16px; height: 16px; cursor: pointer; accent-color: #4caf50; flex-shrink: 0; }
   .t-num { color: #888; font-size: .85em; flex-shrink: 0; min-width: 24px; }
-  .t-pill { background: #323234; border: 1px solid #454548; border-radius: 999px; padding: 4px 12px; font-size: .9em; flex-grow: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .t-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .t-pill { background: #323234; border: 1px solid #454548; border-radius: 999px; padding: 3px 10px 3px 12px; font-size: .9em; flex-grow: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .t-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; min-width: 0; }
+  .t-right-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  /* Кнопки сердечек перед битрейтом */
+  .t-hearts { display: flex; gap: 4px; align-items: center; }
+  .h-btn {
+    width: 22px; height: 22px; padding: 0; font-size: .8em;
+    background: #252527; border: 1px solid #444; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0.8; transition: transform 0.1s, opacity 0.15s, border-color 0.15s, background 0.15s;
+  }
+  .h-btn:hover { opacity: 1; transform: scale(1.12); background: #38383b; border-color: #777; }
+  .h-btn.on-like { opacity: 1; background: #2e7d3255; border-color: #4caf50; }
+  .h-btn.on-skip { opacity: 1; background: #c6282855; border-color: #ef5350; }
+
   .t-br { color: #888; font-size: .78em; flex-shrink: 0; background: #252527; padding: 1px 7px; border-radius: 10px; }
   li.track-row:hover .t-pill { border-color: #666; }
+  
+  /* Цвета капсулы: активная, зеленая (лайк), красная (пропуск) */
   li.track-row.active .t-pill { background: #007acc33; border-color: #4db8ff; color: #4db8ff; font-weight: 700; }
   li.track-row.active .t-br { color: #4db8ff; background: #007acc22; }
-  li.track-row.liked .t-pill { color: #81c784; border-color: #4caf5088; }
+  li.track-row.liked .t-pill { background: #2e7d3228; color: #81c784; border-color: #4caf5088; }
+  li.track-row.skipped .t-pill { background: #c6282828; color: #e57373; border-color: #ef535088; }
+  
   .t-dur { color: #888; flex-shrink: 0; font-size: .85em; }
   li.track-row.active .t-num, li.track-row.active .t-dur { color: #4db8ff; font-weight: 700; }
 </style>
@@ -84,10 +103,10 @@
   <div class="player-main">
     <div id="cover-box"><span id="cover-ph">🎵</span><img id="cover-img" alt=""></div>
     <div class="player-info">
-      <div id="now-playing">Выберите папку с альбомом...</div>
+      <div id="now-playing">Выберите альбом...</div>
       <div class="progress-box"><progress id="bar" value="0" max="100"></progress><span id="time-display">0:00</span></div>
       <div class="group">
-        <button id="prev">⏮</button><button id="play">⏯ Пауза</button><button id="next">⏭</button>
+        <button id="play" title="Пауза / Старт">⏯</button>
         <button id="add30" class="green">+30с</button><button id="full" class="green">До конца</button>
         <div class="vol-box">
           <span>🔊</span><input type="range" id="vol" min="0" max="1" step="0.05" value="1">
@@ -140,7 +159,7 @@ $('dir').onchange = async e => {
     const parts = (f.webkitRelativePath || '').split('/');
     const alb = parts.length > 2 ? parts.slice(1, -1).join(' / ') : (parts.length === 2 ? parts[0] : 'Альбом');
     const fullPath = parts.length > 1 ? parts.slice(1).join(' / ') : f.name;
-    return { f, alb, fullPath, d: null, l: false };
+    return { f, alb, fullPath, d: null, l: false, s: false, seen: false };
   });
 
   openAlbs.clear();
@@ -160,8 +179,38 @@ $('dir').onchange = async e => {
   }
 };
 
-function like(i) { if (tr[i]) { tr[i].l = !tr[i].l; updL(); render(); } }
+function finishAlbums() {
+  a.pause();
+  $('now-playing').textContent = 'Все альбомы прослушаны!';
+  $('time-display').textContent = '0:00';
+}
 
+function like(i) {
+  if (!tr[i]) return;
+  tr[i].l = !tr[i].l;
+  if (tr[i].l) { tr[i].s = false; tr[i].seen = true; }
+  updL(); render();
+}
+
+function rateTrack(i, type) {
+  if (!tr[i]) return;
+  tr[i].seen = true;
+  if (type === 'like') {
+    tr[i].l = true;
+    tr[i].s = false;
+  } else {
+    tr[i].s = true;
+    tr[i].l = false;
+  }
+  updL();
+
+  if (i === idx) {
+    if (idx + 1 < tr.length) load(idx + 1);
+    else { render(); finishAlbums(); }
+  } else {
+    render();
+  }
+}
 function toggleAlb(alb) {
   if (openAlbs.has(alb)) openAlbs.delete(alb);
   else openAlbs.add(alb);
@@ -170,7 +219,6 @@ function toggleAlb(alb) {
 
 function render() {
   const ul = $('list'); ul.innerHTML = '';
-  // Подсчет треков в каждом альбоме
   const counts = {};
   tr.forEach(t => counts[t.alb] = (counts[t.alb] || 0) + 1);
 
@@ -198,15 +246,41 @@ function render() {
     li.id = `row-${i}`;
     if (i === idx) li.classList.add('active');
     if (t.l) li.classList.add('liked');
+    else if (t.s) li.classList.add('skipped');
 
     const left = document.createElement('div'); left.className = 't-left';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 't-cb'; cb.checked = t.l;
     cb.onclick = e => { e.stopPropagation(); like(i); };
     const num = document.createElement('span'); num.className = 't-num'; num.textContent = `${trackNum}.`;
+
     const pill = document.createElement('div'); pill.className = 't-pill';
     const nm = document.createElement('span'); nm.className = 't-name'; nm.textContent = t.f.name;
+
+    // Правая часть капсулы: сердечки (если трек уже играл/играет) + битрейт
+    const rightMeta = document.createElement('div'); rightMeta.className = 't-right-meta';
+    if (t.seen || i === idx) {
+      const hearts = document.createElement('div'); hearts.className = 't-hearts';
+      
+      const btnLike = document.createElement('button');
+      btnLike.className = 'h-btn' + (t.l ? ' on-like' : '');
+      btnLike.textContent = '💚';
+      btnLike.title = 'Нравится';
+      btnLike.onclick = e => { e.stopPropagation(); rateTrack(i, 'like'); };
+
+      const btnSkip = document.createElement('button');
+      btnSkip.className = 'h-btn' + (t.s ? ' on-skip' : '');
+      btnSkip.textContent = '💔';
+      btnSkip.title = 'Пропустить';
+      btnSkip.onclick = e => { e.stopPropagation(); rateTrack(i, 'skip'); };
+
+      hearts.append(btnLike, btnSkip);
+      rightMeta.appendChild(hearts);
+    }
+
     const b = document.createElement('span'); b.className = 't-br'; b.id = `b-${i}`; b.textContent = br(t.f.size, t.d);
-    pill.append(nm, b); left.append(cb, num, pill);
+    rightMeta.appendChild(b);
+
+    pill.append(nm, rightMeta); left.append(cb, num, pill);
     const dur = document.createElement('span'); dur.className = 't-dur'; dur.id = `d-${i}`; dur.textContent = t.d ? fmt(t.d) : '--:--';
     li.append(left, dur);
     li.onclick = () => load(i);
@@ -219,6 +293,7 @@ function load(i) {
   if (i < 0 || i >= tr.length) return;
   const prevAlb = tr[idx] ? tr[idx].alb : null;
   idx = i;
+  tr[idx].seen = true;
   const currAlb = tr[idx].alb;
 
   if (prevAlb && prevAlb !== currAlb) openAlbs.delete(prevAlb);
@@ -237,7 +312,7 @@ function load(i) {
 a.ontimeupdate = () => {
   if (!a.duration) return;
   $('bar').value = (a.currentTime / a.duration) * 100; updT();
-  if (a.currentTime >= stop || a.ended) idx + 1 < tr.length ? load(idx + 1) : (a.pause(), $('now-playing').textContent = 'Все альбомы прослушаны!', $('time-display').textContent = '0:00');
+  if (a.currentTime >= stop || a.ended) idx + 1 < tr.length ? load(idx + 1) : finishAlbums();
 };
 
 $('bar').onclick = e => {
@@ -250,7 +325,7 @@ const tPlay = () => { if (a.src) a.paused ? a.play() : a.pause(); };
 const p30 = () => { if (a.duration) { stop = Math.min(stop + 30, a.duration); updT(); } };
 const seek = sec => { if (!a.duration) return; a.currentTime = Math.max(0, Math.min(a.duration, a.currentTime + sec)); if (sec > 0) stop = Math.min(a.duration, stop + sec); updT(); };
 
-$('play').onclick = tPlay; $('next').onclick = () => load(idx + 1); $('prev').onclick = () => load(idx - 1);
+$('play').onclick = tPlay;
 $('add30').onclick = p30; $('full').onclick = () => { if (a.duration) { stop = a.duration; updT(); } };
 $('vol').oninput = e => a.volume = e.target.value;
 

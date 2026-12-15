@@ -65,7 +65,6 @@
   .t-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-grow: 1; min-width: 0; }
   .t-right-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
-  /* Кнопки сердечек перед битрейтом */
   .t-hearts { display: flex; gap: 4px; align-items: center; }
   .h-btn {
     width: 22px; height: 22px; padding: 0; font-size: .8em;
@@ -80,11 +79,15 @@
   .t-br { color: #888; font-size: .78em; flex-shrink: 0; background: #252527; padding: 1px 7px; border-radius: 10px; }
   li.track-row:hover .t-pill { border-color: #666; }
   
-  /* Цвета капсулы: активная, зеленая (лайк), красная (пропуск) */
   li.track-row.active .t-pill { background: #007acc33; border-color: #4db8ff; color: #4db8ff; font-weight: 700; }
   li.track-row.active .t-br { color: #4db8ff; background: #007acc22; }
   li.track-row.liked .t-pill { background: #2e7d3228; color: #81c784; border-color: #4caf5088; }
   li.track-row.skipped .t-pill { background: #c6282828; color: #e57373; border-color: #ef535088; }
+  .t-dup { font-size: .72em; padding: 1px 6px; border-radius: 8px; background: #ffffff10; color: #999; border: 1px solid #ffffff18; }
+  li.track-row.dup-liked .t-pill { background: #2e7d3214; color: #669968; border-color: #4caf5038; }
+  li.track-row.dup-liked .t-dup { color: #669968; border-color: #4caf5038; }
+  li.track-row.dup-skipped .t-pill { background: #c6282814; color: #a86464; border-color: #ef535038; }
+  li.track-row.dup-skipped .t-dup { color: #a86464; border-color: #ef535038; }
   
   .t-dur { color: #888; flex-shrink: 0; font-size: .85em; }
   li.track-row.active .t-num, li.track-row.active .t-dur { color: #4db8ff; font-weight: 700; }
@@ -132,6 +135,10 @@ const fmt = s => (!s || isNaN(s) || s < 0) ? '0:00' : `${Math.floor(s/60)}:${Mat
 const br = (sz, d) => d > 0 ? `${Math.round(sz*8/(d*1000))} kbps` : '';
 const updT = () => { $('time-display').textContent = a.duration ? fmt(Math.max(0, Math.min(stop, a.duration) - a.currentTime)) : '0:00'; };
 const updL = () => { $('copy').textContent = `📋 В буфер (${tr.filter(t => t.l).length})`; };
+const normName = name => name
+  .replace(/\.[^/.]+$/, '')
+  .replace(/^(?:\d+\s*[-._)]\s*|\d+\s+)/, '')
+  .toLowerCase().replace(/\s+/g, ' ').trim();
 
 async function findCover(f) {
   const img = $('cover-img'), ph = $('cover-ph');
@@ -159,7 +166,7 @@ $('dir').onchange = async e => {
     const parts = (f.webkitRelativePath || '').split('/');
     const alb = parts.length > 2 ? parts.slice(1, -1).join(' / ') : (parts.length === 2 ? parts[0] : 'Альбом');
     const fullPath = parts.length > 1 ? parts.slice(1).join(' / ') : f.name;
-    return { f, alb, fullPath, d: null, l: false, s: false, seen: false };
+      return { f, alb, fullPath, key: normName(f.name), d: null, l: false, s: false, seen: false };
   });
 
   openAlbs.clear();
@@ -219,8 +226,14 @@ function toggleAlb(alb) {
 
 function render() {
   const ul = $('list'); ul.innerHTML = '';
-  const counts = {};
-  tr.forEach(t => counts[t.alb] = (counts[t.alb] || 0) + 1);
+  const counts = {}, ratedKeys = {};
+  tr.forEach(t => {
+    counts[t.alb] = (counts[t.alb] || 0) + 1;
+    if (t.key) {
+      if (t.l) ratedKeys[t.key] = 'like';
+      else if (t.s && ratedKeys[t.key] !== 'like') ratedKeys[t.key] = 'skip';
+    }
+  });
 
   let lastAlb = null, trackNum = 0;
 
@@ -241,12 +254,16 @@ function render() {
 
     if (!isOpen) return;
 
+    const dupStatus = (!t.l && !t.s && t.key) ? ratedKeys[t.key] : null;
+
     const li = document.createElement('li');
     li.className = 'track-row';
     li.id = `row-${i}`;
     if (i === idx) li.classList.add('active');
     if (t.l) li.classList.add('liked');
     else if (t.s) li.classList.add('skipped');
+    else if (dupStatus === 'like') li.classList.add('dup-liked');
+    else if (dupStatus === 'skip') li.classList.add('dup-skipped');
 
     const left = document.createElement('div'); left.className = 't-left';
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 't-cb'; cb.checked = t.l;
@@ -256,7 +273,6 @@ function render() {
     const pill = document.createElement('div'); pill.className = 't-pill';
     const nm = document.createElement('span'); nm.className = 't-name'; nm.textContent = t.f.name;
 
-    // Правая часть капсулы: сердечки (если трек уже играл/играет) + битрейт
     const rightMeta = document.createElement('div'); rightMeta.className = 't-right-meta';
     if (t.seen || i === idx) {
       const hearts = document.createElement('div'); hearts.className = 't-hearts';
@@ -345,6 +361,7 @@ document.onkeydown = e => {
   else if (e.key === '+' || e.key === '=') p30();
   else if (e.code === 'Enter') { e.preventDefault(); like(idx); }
 };
+
 </script>
 </body>
 </html>

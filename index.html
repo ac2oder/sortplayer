@@ -91,6 +91,19 @@
   
   .t-dur { color: #888; flex-shrink: 0; font-size: .85em; }
   li.track-row.active .t-num, li.track-row.active .t-dur { color: #4db8ff; font-weight: 700; }
+  
+  #filter-bar { display: none; justify-content: space-between; align-items: center; background: #3d2c1e; border: 1px solid #ffb74d88; padding: 7px 12px; border-radius: 8px; margin-bottom: 10px; font-size: .88em; color: #ffd54f; flex-shrink: 0; }
+  #filter-bar button { background: #e65100; padding: 4px 10px; font-size: .85em; }
+  #filter-bar button:hover { background: #bf360c; }
+
+  .t-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; flex-grow: 1; }
+  .dup-badge {
+    background: #ffb74d26; color: #ffb74d; border: 1px solid #ffb74d77;
+    border-radius: 999px; padding: 0 6px; font-size: .76em; font-weight: 700;
+    cursor: pointer; flex-shrink: 0; line-height: 1.45; transition: all 0.15s;
+  }
+  .dup-badge:hover, .dup-badge.active { background: #ffb74d; color: #1a1a1c; }
+
 </style>
 </head>
 <body>
@@ -122,10 +135,16 @@
     </div>
   </div>
 </div>
+
+<div id="filter-bar">
+  <span id="filter-label">🔍 Показаны дубликаты</span>
+  <button id="clear-filter">✖ Показать все</button>
+</div>
+
 <ul id="list"></ul>
 <script>
 const a = new Audio(), $ = id => document.getElementById(id);
-let tr = [], idx = 0, stop = 0, openAlbs = new Set();
+let tr = [], idx = 0, stop = 0, openAlbs = new Set(), filterKey = null;
 
 try {
   if (localStorage.getItem('sp_pct')) $('pct').value = localStorage.getItem('sp_pct');
@@ -185,6 +204,8 @@ $('dir').onchange = async e => {
     return { f, alb, fullPath, key: normName(f.name), d: null, l: !!saved.l, s: !!saved.s, seen: !!saved.seen };
   });
 
+  filterKey = null;
+
   openAlbs.clear();
   if (tr.length) openAlbs.add(tr[0].alb);
 
@@ -237,26 +258,48 @@ function rateTrack(i, type) {
   }
 }
 function toggleAlb(alb) {
+  if (filterKey) return;
   if (openAlbs.has(alb)) openAlbs.delete(alb);
   else openAlbs.add(alb);
   render();
 }
 
+function toggleFilter(key) {
+  filterKey = (filterKey === key) ? null : key;
+  render();
+}
+
+$('clear-filter').onclick = () => { filterKey = null; render(); };
+
 function render() {
   const ul = $('list'); ul.innerHTML = '';
-  const counts = {}, ratedKeys = {};
+  const counts = {}, ratedKeys = {}, keyCounts = {};
+
   tr.forEach(t => {
-    counts[t.alb] = (counts[t.alb] || 0) + 1;
     if (t.key) {
+      keyCounts[t.key] = (keyCounts[t.key] || 0) + 1;
       if (t.l) ratedKeys[t.key] = 'like';
       else if (t.s && ratedKeys[t.key] !== 'like') ratedKeys[t.key] = 'skip';
     }
+    if (!filterKey || t.key === filterKey) {
+      counts[t.alb] = (counts[t.alb] || 0) + 1;
+    }
   });
+
+  const fBar = $('filter-bar');
+  if (filterKey) {
+    fBar.style.display = 'flex';
+    $('filter-label').textContent = `🔍 Дубликаты (${keyCounts[filterKey] || 0}): «${filterKey}»`;
+  } else {
+    fBar.style.display = 'none';
+  }
 
   let lastAlb = null, trackNum = 0;
 
   tr.forEach((t, i) => {
-    const isOpen = openAlbs.has(t.alb);
+    if (filterKey && t.key !== filterKey) return;
+
+    const isOpen = filterKey ? true : openAlbs.has(t.alb);
 
     if (t.alb !== lastAlb) {
       lastAlb = t.alb;
@@ -273,6 +316,7 @@ function render() {
     if (!isOpen) return;
 
     const dupStatus = (!t.l && !t.s && t.key) ? ratedKeys[t.key] : null;
+    const dupTotal = t.key ? (keyCounts[t.key] || 0) : 0;
 
     const li = document.createElement('li');
     li.className = 'track-row';
@@ -289,7 +333,19 @@ function render() {
     const num = document.createElement('span'); num.className = 't-num'; num.textContent = `${trackNum}.`;
 
     const pill = document.createElement('div'); pill.className = 't-pill';
+    
+    const titleWrap = document.createElement('div'); titleWrap.className = 't-title-wrap';
     const nm = document.createElement('span'); nm.className = 't-name'; nm.textContent = t.f.name;
+    titleWrap.appendChild(nm);
+
+    if (dupTotal > 1) {
+      const badge = document.createElement('span');
+      badge.className = 'dup-badge' + (filterKey === t.key ? ' active' : '');
+      badge.textContent = dupTotal;
+      badge.title = filterKey === t.key ? 'Показать все треки' : `Найдено копий: ${dupTotal}`;
+      badge.onclick = e => { e.stopPropagation(); toggleFilter(t.key); };
+      titleWrap.appendChild(badge);
+    }
 
     const rightMeta = document.createElement('div'); rightMeta.className = 't-right-meta';
     if (t.seen || i === idx) {
@@ -314,7 +370,7 @@ function render() {
     const b = document.createElement('span'); b.className = 't-br'; b.id = `b-${i}`; b.textContent = br(t.f.size, t.d);
     rightMeta.appendChild(b);
 
-    pill.append(nm, rightMeta); left.append(cb, num, pill);
+    pill.append(titleWrap, rightMeta); left.append(cb, num, pill);
     const dur = document.createElement('span'); dur.className = 't-dur'; dur.id = `d-${i}`; dur.textContent = t.d ? fmt(t.d) : '--:--';
     li.append(left, dur);
     li.onclick = () => load(i);
@@ -322,6 +378,7 @@ function render() {
     ul.appendChild(li);
   });
 }
+
 
 function load(i) {
   if (i < 0 || i >= tr.length) return;
@@ -331,8 +388,10 @@ function load(i) {
   saveTrackMem(tr[idx]);
   const currAlb = tr[idx].alb;
 
-  if (prevAlb && prevAlb !== currAlb) openAlbs.delete(prevAlb);
-  openAlbs.add(currAlb);
+  if (!filterKey) {
+    if (prevAlb && prevAlb !== currAlb) openAlbs.delete(prevAlb);
+    openAlbs.add(currAlb);
+  }
 
   render();
   const act = $(`row-${idx}`); if (act) act.scrollIntoView({ block: 'nearest' });
@@ -373,6 +432,7 @@ $('copy').onclick = () => {
 document.onkeydown = e => {
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); tPlay(); }
+  if (e.code === 'Escape' && filterKey) { e.preventDefault(); filterKey = null; render(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); seek(3); }
   else if (e.code === 'ArrowLeft') { e.preventDefault(); seek(-3); }
   else if (e.code === 'ArrowUp') { e.preventDefault(); load(idx - 1); }

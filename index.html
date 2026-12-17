@@ -156,7 +156,9 @@ $('dur').oninput = e => { try { localStorage.setItem('sp_dur', e.target.value); 
 const fmt = s => (!s || isNaN(s) || s < 0) ? '0:00' : `${Math.floor(s/60)}:${Math.floor(s%60)<10?'0':''}${Math.floor(s%60)}`;
 const br = (sz, d) => d > 0 ? `${Math.round(sz*8/(d*1000))} kbps` : '';
 const updT = () => { $('time-display').textContent = a.duration ? fmt(Math.max(0, Math.min(stop, a.duration) - a.currentTime)) : '0:00'; };
-const updL = () => { $('copy').textContent = `📋 В буфер (${tr.filter(t => t.l).length})`; };
+const updL = () => {
+  const l = tr.filter(t => t.l).length, s = tr.filter(t => t.s).length;
+   $('copy').textContent = `📋 В буфер (${tr.filter(t => t.l).length})`; };
 const normName = name => name
   .replace(/\.[^/.]+$/, '')
   .replace(/^(?:\d+\s*[-._)]\s*|\d+\s+)/, '')
@@ -195,7 +197,7 @@ $('dir').onchange = async e => {
     .filter(f => f.type.startsWith('audio/') || /\.(mp3|flac|wav|ogg|m4a)$/i.test(f.name))
     .sort((x, y) => (x.webkitRelativePath || x.name).localeCompare(y.webkitRelativePath || y.name, undefined, { numeric: true, sensitivity: 'base' }));
   errCount = 0;
-    
+
   const mem = getMem();
   tr = fs.map(f => {
     const parts = (f.webkitRelativePath || '').split('/');
@@ -441,9 +443,21 @@ $('add30').onclick = p30; $('full').onclick = () => { if (a.duration) { stop = a
 $('vol').oninput = e => a.volume = e.target.value;
 
 $('copy').onclick = () => {
-  const l = tr.filter(t => t.l).map(t => t.fullPath);
-  if (!l.length) return alert('Сначала отметьте галочками нужные песни!');
-  navigator.clipboard.writeText(l.join('\n')).then(() => { $('copy').textContent = '✅ В буфере!'; setTimeout(updL, 1500); });
+  const liked = tr.filter(t => t.l).map(t => t.fullPath);
+  const skipped = tr.filter(t => t.s).map(t => t.fullPath);
+  if (!liked.length && !skipped.length) return alert('Сначала отметьте галочками нужные песни!');
+
+  const out = [];
+  if (liked.length) out.push('=== 💚 ===', ...liked);
+  if (skipped.length) {
+    if (out.length) out.push('');
+    out.push('=== 💔 ===', ...skipped);
+  }
+
+  navigator.clipboard.writeText(out.join('\n')).then(() => {
+    $('copy').textContent = '✅ В буфере!';
+    setTimeout(updL, 1500);
+  });
 };
 
 document.onkeydown = e => {

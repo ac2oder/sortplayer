@@ -144,7 +144,7 @@
 <ul id="list"></ul>
 <script>
 const a = new Audio(), $ = id => document.getElementById(id);
-let tr = [], idx = 0, stop = 0, openAlbs = new Set(), filterKey = null;
+let tr = [], idx = 0, stop = 0, openAlbs = new Set(), filterKey = null, errCount = 0, dirStep = 1;
 
 try {
   if (localStorage.getItem('sp_pct')) $('pct').value = localStorage.getItem('sp_pct');
@@ -194,7 +194,8 @@ $('dir').onchange = async e => {
   const fs = Array.from(e.target.files)
     .filter(f => f.type.startsWith('audio/') || /\.(mp3|flac|wav|ogg|m4a)$/i.test(f.name))
     .sort((x, y) => (x.webkitRelativePath || x.name).localeCompare(y.webkitRelativePath || y.name, undefined, { numeric: true, sensitivity: 'base' }));
-
+  errCount = 0;
+    
   const mem = getMem();
   tr = fs.map(f => {
     const parts = (f.webkitRelativePath || '').split('/');
@@ -380,8 +381,9 @@ function render() {
 }
 
 
-function load(i) {
+function load(i, step = 1) {
   if (i < 0 || i >= tr.length) return;
+  dirStep = step;
   const prevAlb = tr[idx] ? tr[idx].alb : null;
   idx = i;
   tr[idx].seen = true;
@@ -398,8 +400,10 @@ function load(i) {
   const f = tr[idx].f; a.src = URL.createObjectURL(f); $('now-playing').textContent = f.name;
   findCover(f);
   a.onloadedmetadata = () => {
+    errCount = 0;
     const st = a.duration * (Number($('pct').value) / 100);
-    a.currentTime = st; stop = Math.min(st + Number($('dur').value), a.duration); updT(); a.play();
+    a.currentTime = st; stop = Math.min(st + Number($('dur').value), a.duration); updT();
+    a.play().catch(() => a.onerror());
   };
 }
 
@@ -407,6 +411,19 @@ a.ontimeupdate = () => {
   if (!a.duration) return;
   $('bar').value = (a.currentTime / a.duration) * 100; updT();
   if (a.currentTime >= stop || a.ended) idx + 1 < tr.length ? load(idx + 1) : finishAlbums();
+};
+
+a.onerror = () => {
+  errCount++;
+  if (errCount >= tr.length) {
+    a.pause();
+    $('now-playing').textContent = 'Нет доступных файлов для воспроизведения!';
+    return;
+  }
+  const next = idx + dirStep;
+  if (next >= 0 && next < tr.length) load(next, dirStep);
+  else if (dirStep > 0) finishAlbums();
+  else a.pause();
 };
 
 $('bar').onclick = e => {
@@ -435,8 +452,8 @@ document.onkeydown = e => {
   if (e.code === 'Escape' && filterKey) { e.preventDefault(); filterKey = null; render(); }
   else if (e.code === 'ArrowRight') { e.preventDefault(); seek(3); }
   else if (e.code === 'ArrowLeft') { e.preventDefault(); seek(-3); }
-  else if (e.code === 'ArrowUp') { e.preventDefault(); load(idx - 1); }
-  else if (e.code === 'ArrowDown') { e.preventDefault(); load(idx + 1); }
+  else if (e.code === 'ArrowUp') { e.preventDefault(); load(idx - 1, -1); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); load(idx + 1, +1); }
   else if (e.key === '+' || e.key === '=') p30();
   else if (e.code === 'Enter') { e.preventDefault(); like(idx); }
 };
